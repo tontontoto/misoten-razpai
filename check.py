@@ -119,13 +119,8 @@ def on_highfive(event):
 
 # ---------- メインの処理 ----------
 print(f"起動しました deviceId: {DEVICE_ID}  bootId: {BOOT_ID}  しきい値: {THRESHOLD}")
-print(f"???: {SERVER_URL}  ->  {'???????' if sender.check_server() else '?????????????????????'}")
+print(f"送信先: {SERVER_URL}  ->  {'つながりました' if sender.check_server() else 'つながりません（あとで自動で送り直します）'}")
 show_state()
-    event = make_event(seq)
-            write_log(datetime.now(), event, round(peak))
-            sender.send(event)
-            print("?????? ??:", json.dumps(event, ensure_ascii=False))
-            threading.Thread(target=on_highfive, args=(event,), daemon=True).start()
 
 touching = False     # しきい値を超えている途中か
 peak = 0
@@ -172,7 +167,8 @@ while True:
             seq += 1
             event = make_event(seq)
             write_log(datetime.now(), event, round(peak))
-            print("ハイタッチ！ 送信予定:", json.dumps(event, ensure_ascii=False))
+            sender.send(event)
+            print("ハイタッチ！ 送信:", json.dumps(event, ensure_ascii=False))
             threading.Thread(target=on_highfive, args=(event,), daemon=True).start()
 
     time.sleep(0.005)
