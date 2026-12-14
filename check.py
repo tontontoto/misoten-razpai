@@ -2,11 +2,18 @@ from gpiozero import MCP3008, Button, LED
 from datetime import datetime
 import time, os, csv, json, uuid, subprocess, signal, sys, threading
 from sender import EventSender
+from venue import discover_server_url, load_conf
+
+try:
+    sys.stdout.reconfigure(line_buffering=True)  # systemd のログに、その場で出す
+except (AttributeError, OSError):
+    pass
 
 # ===== 設定 =====
 DEVICE_ID = "glove-1"     # 2台目のラズパイ4では "glove-2"
 EVENT_TYPE = "highfive"
-SERVER_URL = os.environ.get("HIGHFIVE_SERVER", "http://192.168.2.204:5080")
+# 送信先は venue.py が決める（会場PCのホットスポットのゲートウェイ :5080）。
+# 実験で固定するときだけ、環境変数 HIGHFIVE_SERVER を置く。
 THRESHOLD = 60            # この値以上になったらハイタッチ
 RELEASE = 40              # この値を下回ったら、次のハイタッチを受け付ける
 COOLDOWN = 0.8            # 1回検知したら、この秒数は次を数えない
@@ -27,7 +34,7 @@ fsr = MCP3008(channel=0)
 red = LED(RED_LED_PIN)
 green = LED(GREEN_LED_PIN)
 os.makedirs(LOG_DIR, exist_ok=True)
-sender = EventSender(SERVER_URL)
+sender = EventSender(discover_server_url() or "", url_provider=discover_server_url)
 
 
 # ---------- LEDと状態 ----------
@@ -119,7 +126,15 @@ def on_highfive(event):
 
 # ---------- メインの処理 ----------
 print(f"起動しました deviceId: {DEVICE_ID}  bootId: {BOOT_ID}  しきい値: {THRESHOLD}")
-print(f"送信先: {SERVER_URL}  ->  {'つながりました' if sender.check_server() else 'つながりません（あとで自動で送り直します）'}")
+_ssid = load_conf().get("SSID") or ""
+if _ssid:
+    print(f"会場ホットスポット: {_ssid}")
+if os.environ.get("HIGHFIVE_SERVER", "").strip():
+    print("送信先は環境変数 HIGHFIVE_SERVER で固定しています")
+_url = sender.server_url or "未定（ホットスポット接続後に自動で決まります）"
+_reached = sender.check_server()
+_url = sender.server_url or _url
+print(f"送信先: {_url}  ->  {'つながりました' if _reached else 'つながりません（あとで自動で送り直します）'}")
 show_state()
 
 touching = False     # しきい値を超えている途中か

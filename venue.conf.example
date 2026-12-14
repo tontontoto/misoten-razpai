@@ -1,0 +1,13 @@
+# このファイルを venue.conf という名前でコピーし、2行だけ書く。
+# 値は会場PCの「モバイルホットスポット」の名前とパスワード。
+# パスワードに空白があるときは " " で囲む。8文字以上。
+#
+#   cp venue.conf.example venue.conf
+#
+# ラズパイでの登録（1回。以後の起動で自動接続）:
+#   sudo python3 setup_wifi.py --install
+
+SSID=
+PASSWORD=
+PORT=5080
+IFACE=wlan0
