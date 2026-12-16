@@ -2,7 +2,7 @@ from gpiozero import MCP3008, Button, LED
 from datetime import datetime
 import time, os, csv, json, uuid, subprocess, signal, sys, threading
 from sender import EventSender
-from venue import discover_server_url, load_conf
+from venue import discover_server_url, load_conf, sound_server_url
 
 try:
     sys.stdout.reconfigure(line_buffering=True)  # systemd のログに、その場で出す
@@ -35,6 +35,13 @@ red = LED(RED_LED_PIN)
 green = LED(GREEN_LED_PIN)
 os.makedirs(LOG_DIR, exist_ok=True)
 sender = EventSender(discover_server_url() or "", url_provider=discover_server_url)
+sound_sender = EventSender(
+    sound_server_url() or "",
+    url_provider=sound_server_url,
+    path="/highfive",
+    label="音",
+    timeout=1.5,
+)
 
 
 # ---------- LEDと状態 ----------
@@ -135,6 +142,10 @@ _url = sender.server_url or "未定（ホットスポット接続後に自動で
 _reached = sender.check_server()
 _url = sender.server_url or _url
 print(f"送信先: {_url}  ->  {'つながりました' if _reached else 'つながりません（あとで自動で送り直します）'}")
+_sound = sound_sender.server_url or "未定（ホットスポット接続後に自動で決まります）"
+_sound_ok = sound_sender.check_server()
+_sound = sound_sender.server_url or _sound
+print(f"音: {_sound}  ->  {'つながりました' if _sound_ok else 'つながりません（あとで自動で送り直します）'}")
 show_state()
 
 touching = False     # しきい値を超えている途中か
@@ -183,6 +194,7 @@ while True:
             event = make_event(seq)
             write_log(datetime.now(), event, round(peak))
             sender.send(event)
+            sound_sender.send(event)
             print("ハイタッチ！ 送信:", json.dumps(event, ensure_ascii=False))
             threading.Thread(target=on_highfive, args=(event,), daemon=True).start()
 

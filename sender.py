@@ -18,11 +18,13 @@ DROP_STATUS = (400, 413, 415)   # 送り直しても直らない応答
 
 
 class EventSender:
-    def __init__(self, server_url, timeout=3.0, retry_interval=1.0, url_provider=None):
+    def __init__(self, server_url, timeout=3.0, retry_interval=1.0, url_provider=None, path="/events", label="送信"):
         self.server_url = (server_url or "").rstrip("/")
         self.timeout = timeout                  # 1回の送信を待つ秒数
         self.retry_interval = retry_interval    # 失敗したとき、次に送り直すまでの秒数
         self.url_provider = url_provider        # 呼ぶと今の送信先を返す。未接続なら None
+        self.path = path if path.startswith("/") else "/" + path
+        self.label = label
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._pending = None                    # まだ送れていない通知（最新の1件だけ）
@@ -35,7 +37,7 @@ class EventSender:
         try:
             url = self.url_provider()
         except Exception as e:
-            print(f"[送信] 送信先を調べられませんでした: {e}")
+            print(f"[{self.label}] 送信先を調べられませんでした: {e}")
             return
         if not url:
             return
@@ -43,9 +45,9 @@ class EventSender:
         if url == self.server_url:
             return
         if self.server_url:
-            print(f"[送信] 送信先を {self.server_url} から {url} に変更しました")
+            print(f"[{self.label}] 送信先を {self.server_url} から {url} に変更しました")
         else:
-            print(f"[送信] 送信先が決まりました: {url}")
+            print(f"[{self.label}] 送信先が決まりました: {url}")
         self.server_url = url
 
     def check_server(self):
@@ -63,7 +65,7 @@ class EventSender:
         """通知を送る列に入れる（すぐ戻る）。未送信の古い通知があれば、捨てて入れ替える"""
         with self._lock:
             if self._pending is not None:
-                print(f"[送信] 未送信の seq={self._pending['seq']} を捨てて、最新の seq={event['seq']} を送ります")
+                print(f"[{self.label}] 未送信の seq={self._pending['seq']} を捨てて、最新の seq={event['seq']} を送ります")
             self._pending = event
         self._wake.set()
 
@@ -73,7 +75,7 @@ class EventSender:
         if not self.server_url:
             return None, "会場PCがまだ見つかりません"
         req = urllib.request.Request(
-            self.server_url + "/events",
+            self.server_url + self.path,
             data=json.dumps(event).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -98,14 +100,14 @@ class EventSender:
             status, body = self._post(event)
             if status == 200 or status in DROP_STATUS:
                 if status == 200:
-                    print(f"[送信] OK seq={event['seq']} {body}")
+                    print(f"[{self.label}] OK seq={event['seq']} {body}")
                 else:
-                    print(f"[送信] 不正な通知なので捨てました seq={event['seq']} {status} {body}")
+                    print(f"[{self.label}] 不正な通知なので捨てました seq={event['seq']} {status} {body}")
                 with self._lock:
                     if self._pending is event:   # 送っている間に次のハイタッチが来ていなければ空にする
                         self._pending = None
             else:
-                print(f"[送信] 失敗。{self.retry_interval}秒後に送り直します seq={event['seq']} {status} {body}")
+                print(f"[{self.label}] 失敗。{self.retry_interval}秒後に送り直します seq={event['seq']} {status} {body}")
                 time.sleep(self.retry_interval)
 
             with self._lock:

@@ -12,6 +12,7 @@ PC側は allow-hotspot.ps1 が、会場の 192.168.137.x と重ならないよ�
 import os
 import subprocess
 import sys
+from urllib.parse import urlparse
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 CONF_PATH = os.path.join(DIR, "venue.conf")
@@ -144,6 +145,27 @@ def discover_server_url(conf=None):
     return f"http://{ip}:{conf.get('PORT') or '5080'}"
 
 
+def with_port(url, port):
+    """http://ホスト:5080 を、同じホストの別ポートにする"""
+    parts = urlparse(url if "://" in url else "http://" + url)
+    host = parts.hostname
+    if not host:
+        return None
+    netloc = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    return f"{parts.scheme or 'http'}://{netloc}"
+
+
+def sound_server_url(conf=None):
+    """音サーバーのURL。ホストは町のサーバーと同じで、ポートは5090"""
+    forced = os.environ.get("HIGHFIVE_SOUND_SERVER", "").strip()
+    if forced:
+        return forced.rstrip("/")
+    main = discover_server_url(conf)
+    if not main:
+        return None
+    return with_port(main, "5090")
+
+
 def _self_test():
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
@@ -173,6 +195,8 @@ def _self_test():
     assert is_ipv4("192.168.137.1")
     assert not is_ipv4("192.168.137")
     assert not is_ipv4("192.168.137.01")
+    assert with_port("http://10.192.95.12:5080", "5090") == "http://10.192.95.12:5090"
+    assert with_port("http://192.168.137.1:5080/", "5090") == "http://192.168.137.1:5090"
 
 
 if __name__ == "__main__":
