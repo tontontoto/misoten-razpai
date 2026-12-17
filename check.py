@@ -2,7 +2,7 @@ from gpiozero import MCP3008, Button, LED
 from datetime import datetime
 import time, os, csv, json, uuid, subprocess, signal, sys, threading
 from sender import EventSender
-from venue import discover_server_url, load_conf, sound_server_url
+from venue import discover_server_url, load_networks, sound_server_url
 
 try:
     sys.stdout.reconfigure(line_buffering=True)  # systemd のログに、その場で出す
@@ -133,9 +133,9 @@ def on_highfive(event):
 
 # ---------- メインの処理 ----------
 print(f"起動しました deviceId: {DEVICE_ID}  bootId: {BOOT_ID}  しきい値: {THRESHOLD}")
-_ssid = load_conf().get("SSID") or ""
-if _ssid:
-    print(f"会場ホットスポット: {_ssid}")
+_names = [item["SSID"] for item in load_networks() if item.get("SSID")]
+if _names:
+    print("会場ホットスポット: " + "、".join(_names))
 if os.environ.get("HIGHFIVE_SERVER", "").strip():
     print("送信先は環境変数 HIGHFIVE_SERVER で固定しています")
 _url = sender.server_url or "未定（ホットスポット接続後に自動で決まります）"

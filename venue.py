@@ -27,25 +27,54 @@ def read_text(path):
     return data.decode("utf-8-sig")
 
 
-def load_conf(path=CONF_PATH):
-    """venue.conf を読む。ファイルが無くても、ポートと無線の名前は既定値を返す"""
+def _parse_conf(text):
+    """共通項目と、SSID/PASSWORD の組を順に取り出す。組は何件でも書ける"""
     conf = {"PORT": "5080", "IFACE": "wlan0", "SSID": "", "PASSWORD": ""}
-    if not os.path.exists(path):
-        return conf
-    for line in read_text(path).splitlines():
+    networks = []
+    current = {}
+    for line in text.splitlines():
         raw = line.strip()
         if not raw or raw.startswith("#") or "=" not in raw:
             continue
         key, value = raw.split("=", 1)
+        key = key.strip()
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        conf[key.strip()] = value
+        if key == "SSID":
+            if current:
+                networks.append(current)
+                current = {}
+            current["SSID"] = value
+        elif key == "PASSWORD":
+            current["PASSWORD"] = value
+        else:
+            conf[key] = value
+    if current:
+        networks.append(current)
+    if networks:
+        conf["SSID"] = networks[0].get("SSID", "")
+        conf["PASSWORD"] = networks[0].get("PASSWORD", "")
     if not conf.get("PORT"):
         conf["PORT"] = "5080"
     if not conf.get("IFACE"):
         conf["IFACE"] = "wlan0"
-    return conf
+    return conf, networks
+
+
+def load_conf(path=CONF_PATH):
+    """venue.conf を読む。ファイルが無くても、ポートと無線の名前は既定値を返す"""
+    if not os.path.exists(path):
+        conf, _networks = _parse_conf("")
+        return conf
+    return _parse_conf(read_text(path))[0]
+
+
+def load_networks(path=CONF_PATH):
+    """覚えさせるホットスポットの一覧。SSID と PASSWORD の組を、書いた順で返す"""
+    if not os.path.exists(path):
+        return []
+    return _parse_conf(read_text(path))[1]
 
 
 def is_ipv4(value):
@@ -177,6 +206,16 @@ def _self_test():
         assert conf["PASSWORD"] == "pa ss"
         assert conf["PORT"] == "5080"
         assert conf["IFACE"] == "wlan0"
+        assert load_networks(path) == [{"SSID": "Hall PC", "PASSWORD": "pa ss"}]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("PORT=5080\nSSID=mac\nPASSWORD=mac-pass\nSSID=windows\nPASSWORD=win-pass\n")
+        conf = load_conf(path)
+        assert conf["SSID"] == "mac"
+        assert conf["PASSWORD"] == "mac-pass"
+        assert load_networks(path) == [
+            {"SSID": "mac", "PASSWORD": "mac-pass"},
+            {"SSID": "windows", "PASSWORD": "win-pass"},
+        ]
 
     filtered = "default via 192.168.137.1 proto dhcp src 192.168.137.42 metric 600\n"
     assert first_via(filtered) == "192.168.137.1"
